@@ -1,0 +1,116 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id              String           @id @default(uuid())
+  email           String           @unique
+  password        String
+  name            String
+  role            String           // "STUDENT", "INSTRUCTOR", "ADMIN"
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  enrollments     Enrollment[]
+  createdCourses  Course[]         @relation("InstructorCourses")
+  quizSubmissions QuizSubmission[]
+}
+
+model Course {
+  id           String       @id @default(uuid())
+  title        String
+  description  String
+  bannerUrl    String?
+  instructorId String
+  instructor   User         @relation("InstructorCourses", fields: [instructorId], references: [id], onDelete: Cascade)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  modules      Module[]
+  enrollments  Enrollment[]
+}
+
+model Module {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  order       Int
+  courseId    String
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons     Lesson[]
+  quizzes     Quiz[]
+}
+
+model Lesson {
+  id        String           @id @default(uuid())
+  title     String
+  content   String           // Markdown content
+  videoUrl  String?
+  duration  Int              // in minutes
+  order     Int
+  moduleId  String
+  module    Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  progress  LessonProgress[]
+}
+
+model Enrollment {
+  id             String           @id @default(uuid())
+  studentId      String
+  student        User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseId       String
+  course         Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  progress       Float            @default(0.0) // percentage 0 to 100
+  enrolledAt     DateTime         @default(now())
+  lessonProgress LessonProgress[]
+  submissions    QuizSubmission[]
+
+  @@unique([studentId, courseId])
+}
+
+model LessonProgress {
+  id           String     @id @default(uuid())
+  enrollmentId String
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lessonId     String
+  lesson       Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  completed    Boolean    @default(false)
+  completedAt  DateTime?
+
+  @@unique([enrollmentId, lessonId])
+}
+
+model Quiz {
+  id           String           @id @default(uuid())
+  title        String
+  passingScore Int              // passing percentage (e.g. 70)
+  moduleId     String
+  module       Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  questions    QuizQuestion[]
+  submissions  QuizSubmission[]
+}
+
+model QuizQuestion {
+  id            String @id @default(uuid())
+  quizId        String
+  quiz          Quiz   @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  questionText  String
+  options       String // JSON stringified array of strings, e.g. '["Option A", "Option B", "Option C"]'
+  correctOption Int    // 0-indexed index of correct option
+}
+
+model QuizSubmission {
+  id           String     @id @default(uuid())
+  enrollmentId String
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  quizId       String
+  quiz         Quiz       @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  score        Int        // score achieved (e.g. 80)
+  passed       Boolean
+  submittedAt  DateTime   @default(now())
+  answers      String     // JSON stringified array of chosen option indexes, e.g. '[0, 2, 1]'
+}
